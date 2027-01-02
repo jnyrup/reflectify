@@ -10,6 +10,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
+#if NET5_0_OR_GREATER
+using System.Runtime.InteropServices;
+#endif
+
 namespace Reflectify;
 
 /// <summary>
@@ -438,7 +442,23 @@ internal sealed class Reflector(Type typeToReflect, MemberKind kind)
                 // We explicitly skip indexers
                 return;
             }
+#if NET5_0_OR_GREATER
+            ref PropertyKind existingKind = ref CollectionsMarshal.GetValueRefOrAddDefault(kindMap, name, out var found);
+            if (!found)
+            {
+                existingKind = kind;
+                propertiesWithName.Add((name, property));
+                return;
+            }
 
+            if (existingKind == PropertyKind.ExplicitlyImplemented && kind == PropertyKind.Normal)
+            {
+                existingKind = kind;
+
+                int index = propertiesWithName.FindIndex(propertyWithName => propertyWithName.Name == name);
+                propertiesWithName[index] = (name, property);
+            }
+#else
             if (!kindMap.TryGetValue(name, out var existingKind))
             {
                 kindMap[name] = kind;
@@ -453,6 +473,7 @@ internal sealed class Reflector(Type typeToReflect, MemberKind kind)
                 int index = propertiesWithName.FindIndex(propertyWithName => propertyWithName.Name == name);
                 propertiesWithName[index] = (name, property);
             }
+#endif
         }
     }
 
@@ -498,6 +519,23 @@ internal sealed class Reflector(Type typeToReflect, MemberKind kind)
 
         private void Add(string name, EventInfo @event, EventKind kind)
         {
+#if NET5_0_OR_GREATER
+            ref EventKind existingKind = ref CollectionsMarshal.GetValueRefOrAddDefault(kindMap, name, out var found);
+            if (!found)
+            {
+                existingKind = kind;
+                eventsWithName.Add((name, @event));
+                return;
+            }
+
+            if (existingKind == EventKind.ExplicitlyImplemented && kind == EventKind.Normal)
+            {
+                existingKind = kind;
+
+                int index = eventsWithName.FindIndex(eventWithName => eventWithName.Name == name);
+                eventsWithName[index] = (name, @event);
+            }
+#else
             if (!kindMap.TryGetValue(name, out var existingKind))
             {
                 kindMap[name] = kind;
@@ -512,6 +550,7 @@ internal sealed class Reflector(Type typeToReflect, MemberKind kind)
                 int index = eventsWithName.FindIndex(eventWithName => eventWithName.Name == name);
                 eventsWithName[index] = (name, @event);
             }
+#endif
         }
     }
 
@@ -570,6 +609,26 @@ internal sealed class Reflector(Type typeToReflect, MemberKind kind)
 
         private void Add(string signature, MethodInfo method, MethodKind kind)
         {
+#if NET5_0_OR_GREATER
+            ref MethodKind existingKind = ref CollectionsMarshal.GetValueRefOrAddDefault(kindMap, signature, out var found);
+            if (!found)
+            {
+                existingKind = kind;
+                methodsWithSignature.Add((signature, method));
+            }
+            else if (existingKind == MethodKind.ExplicitlyImplemented && kind == MethodKind.Normal)
+            {
+                // Normal methods have priority over explicitly implemented methods
+                existingKind = kind;
+
+                int index = methodsWithSignature.FindIndex(methodWithSignature => methodWithSignature.Signature == signature);
+                methodsWithSignature[index] = (signature, method);
+            }
+            else
+            {
+                // Method with that signature already exists
+            }
+#else
             if (!kindMap.TryGetValue(signature, out var existingKind))
             {
                 kindMap[signature] = kind;
@@ -587,6 +646,7 @@ internal sealed class Reflector(Type typeToReflect, MemberKind kind)
             {
                 // Method with that signature already exists
             }
+#endif
         }
     }
 }
